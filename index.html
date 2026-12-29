@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan QR</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  body{font-family:Arial,sans-serif;margin:0;padding:16px;background:#f5f7f6;text-align:center}
+  #reader{width:100%;max-width:420px;margin:0 auto}
+  button{padding:10px 18px;font-size:1rem;border:none;border-radius:8px;background:#0f6b52;color:#fff;font-weight:600;margin:6px}
+  #msg{color:#a12a1e;margin-top:10px}
+</style>
+</head>
+<body>
+<h2>Scan the Izan QR</h2>
+<div id="reader"></div>
+<div id="msg"></div>
+<button id="stopBtn" style="display:none">Stop</button>
+<script>
+const params = new URLSearchParams(location.search);
+const returnUrl = params.get('return') || '';
+
+let scanner = null;
+let stopped = false;
+
+async function start(){
+  try{
+    scanner = new Html5Qrcode("reader");
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 12, qrbox: { width: 250, height: 250 } },
+      onScan,
+      function(){}
+    );
+    document.getElementById("stopBtn").style.display = "inline-block";
+  }catch(e){
+    document.getElementById("msg").textContent =
+      "Camera error: " + (e && e.message ? e.message : String(e)) +
+      ". Make sure the page is HTTPS and camera permission is allowed.";
+  }
+}
+
+function onScan(text){
+  if (stopped) return;
+  stopped = true;
+  stop().finally(function(){
+    if (window.opener) {
+      // Opened as popup from Apps Script
+      window.opener.postMessage({ type: "MIQAT_QR_SCAN", code: text }, "*");
+      window.close();
+    } else if (returnUrl) {
+      // Opened as full page with ?return=...
+      location.href = returnUrl + (returnUrl.indexOf("?") >= 0 ? "&" : "?") +
+                      "scanned=" + encodeURIComponent(text);
+    } else {
+      document.getElementById("msg").textContent = "Scanned: " + text;
+      navigator.clipboard && navigator.clipboard.writeText(text);
+    }
+  });
+}
+
+async function stop(){
+  if (scanner) {
+    try { await scanner.stop(); } catch(e) {}
+    try { scanner.clear(); } catch(e) {}
+    scanner = null;
+  }
+}
+
+document.getElementById("stopBtn").onclick = function(){ stop(); window.close(); };
+
+start();
+</script>
+</body>
+</html>
